@@ -1,1 +1,56 @@
 
+name: Publicar chatbot no GitHub Pages
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/configure-pages@v5
+      - name: Preparar arquivos do site e motor WASM
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _site/vendor/wllama
+          cp -r index.html personagem.txt static _site/
+          touch _site/.nojekyll
+          npm install --no-save --no-package-lock --ignore-scripts @wllama/wllama@4.0.0
+          cp -r node_modules/@wllama/wllama/esm/. _site/vendor/wllama/
+          for f in node_modules/@wllama/wllama/LICENSE*; do [ ! -f "$f" ] || cp "$f" _site/vendor/wllama/; done
+          test -f _site/vendor/wllama/index.js
+          test -f _site/vendor/wllama/wasm/wllama.wasm
+          node --check static/ai.js
+      - name: Baixar pesos e licença do modelo
+        run: python3 scripts/download_model.py _site
+      - name: Validar tamanho e empacotar
+        run: |
+          size=$(du -sb _site | cut -f1)
+          echo "Tamanho do site: $size bytes"
+          test "$size" -lt 1000000000
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar
+        id: deployment
+        uses: actions/deploy-pages@v4
