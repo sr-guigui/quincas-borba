@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quincas Borba — Diálogos sobre o Humanitismo</title>
+  <link rel="stylesheet" href="./static/style.css" />
+</head>
+<body>
+  <aside class="book-cover"><div class="edition">Machado de Assis</div><img class="portrait" src="./static/quincas.webp" alt=""><div class="cover-title">Quincas<br>Borba</div><img class="rule" alt="" src="./static/assets/svg/divisor-losango.svg"><blockquote>“Ao vencedor,<br>as batatas!”</blockquote></aside><div class="page-wrapper">
+    <main class="chat-shell">
+      <header class="chat-header">
+        <div class="profile-block">
+          <img
+            src="./static/quincas.webp"
+            alt="Retrato de Quincas Borba"
+            class="avatar-main"
+          />
+          <div class="profile-info">
+            <h1>Quincas Borba</h1>
+            <p class="subtitle">Conversa literária · Filósofo do Humanitismo</p>
+          </div>
+        </div>
+        <button id="clear-btn" class="btn-secondary" type="button" title="Reiniciar conversa">
+          Nova conversa
+        </button>
+      </header>
+
+      <div id="model-status" role="status" aria-live="polite">IA local · Na primeira mensagem, o navegador baixará o modelo (824 MB).</div>
+      <section id="chat-messages" class="chat-messages" aria-live="polite">
+        <article class="message assistant">
+          <img src="./static/quincas.webp" alt="Quincas Borba" class="avatar-small" />
+          <div class="bubble">
+            <span class="sender-name">Quincas Borba</span>
+            <p>
+              Entre, meu caro, sente-se e não faça cerimônia. Estava justamente a tomar notas
+              para o meu tratado de <strong>Humanitismo</strong> enquanto o meu cão — meu homônimo
+              e fiel companheiro — cochila aos meus pés.
+            </p>
+            <p>
+              Diga-me: que inquietação do espírito ou assunto do mundo o traz hoje à minha presença?
+            </p>
+          </div>
+        </article>
+      </section>
+
+      <div class="suggestions" id="suggestions">
+        <button type="button" class="chip" data-prompt="Explique-me, afinal, o que é o Humanitismo.">
+          O que é o Humanitismo?
+        </button>
+        <button type="button" class="chip" data-prompt="Conte-me a parábola das duas tribos e das batatas.">
+          A parábola das batatas
+        </button>
+        <button type="button" class="chip" data-prompt="Como anda o seu cão Quincas Borba?">
+          Como anda o cão Quincas?
+        </button>
+        <button type="button" class="chip" data-prompt="O que você pensa do sofrimento e da derrota na vida?">
+          Sobre a dor e a derrota
+        </button>
+      </div>
+
+      <form id="chat-form" class="chat-input-area">
+        <textarea
+          id="user-input"
+          rows="1" maxlength="3000" aria-label="Mensagem para Quincas Borba"
+          placeholder="Escreva sua questão para Quincas Borba..."
+          required
+        ></textarea>
+        <button id="send-btn" type="submit" class="btn-primary">Enviar</button>
+      </form>
+    </main>
+  </div>
+
+  <script type="module">
+    import { generateReply } from "./static/ai.js";
+    const status = document.getElementById("model-status");
+    const setStatus = (text) => { status.textContent = text; };
+    const chatMessages = document.getElementById("chat-messages");
+    const chatForm = document.getElementById("chat-form");
+    const userInput = document.getElementById("user-input");
+    const sendBtn = document.getElementById("send-btn");
+    const clearBtn = document.getElementById("clear-btn");
+    const suggestions = document.getElementById("suggestions");
+
+    let conversationHistory = [];
+
+    function appendMessage(role, text, isError = false) {
+      const article = document.createElement("article");
+      article.className = `message ${role}${isError ? " error" : ""}`;
+
+      if (role === "assistant") {
+        const img = document.createElement("img");
+        img.src = "./static/quincas.webp";
+        img.alt = "Quincas Borba";
+        img.className = "avatar-small";
+        article.appendChild(img);
+      }
+
+      const bubble = document.createElement("div");
+      bubble.className = "bubble";
+
+      const sender = document.createElement("span");
+      sender.className = "sender-name";
+      sender.textContent = isError ? "Aviso" : role === "user" ? "Você" : "Quincas Borba";
+      bubble.appendChild(sender);
+
+      const paragraphs = text.split(/\n+/).filter((p) => p.trim().length > 0);
+      paragraphs.forEach((pText) => {
+        const p = document.createElement("p");
+        p.textContent = pText;
+        bubble.appendChild(p);
+      });
+
+      article.appendChild(bubble);
+      chatMessages.appendChild(article);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+      return article;
+    }
+
+    function showTypingIndicator() {
+      const article = document.createElement("article");
+      article.className = "message assistant typing-row";
+      article.id = "typing-indicator";
+
+      const img = document.createElement("img");
+      img.src = "./static/quincas.webp";
+      img.alt = "Quincas Borba";
+      img.className = "avatar-small";
+
+      const bubble = document.createElement("div");
+      bubble.className = "bubble typing-bubble";
+      bubble.textContent = "Quincas Borba está a meditar sobre Humanitas...";
+
+      article.appendChild(img);
+      article.appendChild(bubble);
+      chatMessages.appendChild(article);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    function removeTypingIndicator() {
+      const el = document.getElementById("typing-indicator");
+      if (el) el.remove();
+    }
+
+    async function sendMessage(text) {
+      const cleaned = text.trim();
+      if (!cleaned || sendBtn.disabled) return;
+      if (cleaned.length > 3000) { setStatus("Envie no máximo 3000 caracteres por mensagem."); return; }
+
+      const pending = appendMessage("user", cleaned);
+      conversationHistory.push({ role: "user", content: cleaned });
+
+      userInput.value = "";
+      userInput.style.height = "auto";
+      clearBtn.disabled = true;
+      sendBtn.disabled = true;
+      userInput.disabled = true;
+      showTypingIndicator();
+
+      try {
+        const reply = await generateReply(conversationHistory.slice(-15), setStatus);
+        removeTypingIndicator();
+        appendMessage("assistant", reply);
+        conversationHistory.push({ role: "assistant", content: reply });
+      } catch (err) {
+        removeTypingIndicator();
+        appendMessage(
+          "assistant",
+          `Ora vejam só este contratempo técnico: ${err.message}`,
+          true
+        );
+        conversationHistory.pop();
+        pending.remove();
+        userInput.value = cleaned;
+      } finally {
+        clearBtn.disabled = false;
+        sendBtn.disabled = false;
+        userInput.disabled = false;
+        userInput.focus();
+      }
+    }
+
+    chatForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      sendMessage(userInput.value);
+    });
+
+    userInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        sendMessage(userInput.value);
+      }
+    });
+
+    userInput.addEventListener("input", () => {
+      userInput.style.height = "auto";
+      userInput.style.height = `${Math.min(userInput.scrollHeight, 140)}px`;
+    });
+
+    suggestions.addEventListener("click", (e) => {
+      const chip = e.target.closest(".chip");
+      if (!chip || sendBtn.disabled) return;
+      sendMessage(chip.dataset.prompt);
+    });
+
+    clearBtn.addEventListener("click", () => {
+      conversationHistory = [];
+      chatMessages.innerHTML = "";
+      appendMessage(
+        "assistant",
+        "Comecemos de novo, meu caro. O passado dissolve-se em Humanitas; o que importa é o raciocínio presente. Diga-me o que o traz até aqui."
+      );
+      userInput.focus();
+    });
+  </script>
+</body>
+</html>
